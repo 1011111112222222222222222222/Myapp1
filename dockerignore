@@ -1,0 +1,13 @@
+
+**/bin
+**/obj
+**/.vs
+**/*.user
+**/appsettings.Development.json
+**/PublishProfiles
+.git
+.github
+publish
+database
+*.sql
+ 
