@@ -1,0 +1,513 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@using VCC.Web.Modules.Catalog
+@using VCC.Web.Modules.Content
+@inject AuthSession Session
+@inject UiState Ui
+@inject CartState Cart
+@inject SiteContentState Site
+@inject IJSRuntime JS
+@inject CatalogApi Api
+@inject CatalogSyncBus SyncBus
+
+<header class="vcc-header">
+    <div class="vcc-header-inner">
+        <a class="vcc-logo" href="/" aria-label="Vietcold Chain"><img src="/assets/images/branding/logo_vcc_header.webp" alt="Vietcold Chain (VCC)" /></a>
+
+        <nav class="vcc-nav" aria-label="Main navigation">
+            <NavLink href="/" Match="NavLinkMatch.All">@Ui.T("Trang chủ", "Home")</NavLink>
+            <ProductMenu />
+            <NavLink href="/about">@Ui.T("Về chúng tôi", "About us")</NavLink>
+            <NavLink href="/contact">@Ui.T("Liên hệ", "Contact")</NavLink>
+        </nav>
+
+        <div class="vcc-header-actions">
+            <a class="vcc-hotline" href="tel:@Site.Text("hotlineCall", "0963543039")"><span aria-hidden="true">☎</span><strong>@Site.Text("hotline", "0963.543.039")</strong></a>
+            <button class="vcc-cart" type="button" aria-label="@Ui.T("Giỏ hàng", "Cart")"
+                    @onclick="OpenCart" @onclick:stopPropagation="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h2l2.2 11.2a2 2 0 0 0 2 1.6h7.9a2 2 0 0 0 2-1.6L20.5 7H6.1M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm8 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" /></svg>
+                <span>@Ui.T("Giỏ hàng", "Cart")</span>
+                @if (Cart.Count > 0)
+                {
+                    <b>@Cart.Count</b>
+                }
+            </button>
+            <button class="vcc-language" type="button" @onclick="Ui.Toggle">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" /></svg>
+                <span>@(Ui.IsEn ? "EN" : "VI")</span>
+            </button>
+        </div>
+    </div>
+
+    @if (_menuOpen)
+    {
+        <nav class="vcc-mobile-nav">
+            <a href="/" @onclick="CloseMenu">@Ui.T("Trang chủ", "Home")</a>
+            <a href="/products" @onclick="CloseMenu">@Ui.T("Sản phẩm", "Products")</a>
+            <a href="/about" @onclick="CloseMenu">@Ui.T("Giới thiệu", "About")</a>
+            <a href="/infrastructure" @onclick="CloseMenu">@Ui.T("Hạ tầng", "Infrastructure")</a>
+            <a href="/contact" @onclick="CloseMenu">@Ui.T("Liên hệ", "Contact")</a>
+            <a href="/rfq" @onclick="CloseMenu">RFQ B2B</a>
+            @if (Session.IsStaff)
+            {
+                <a href="@(Session.Role == Roles.Admin ? "/admin" : "/manager")" @onclick="CloseMenu">Quản trị</a>
+            }
+            else
+            {
+                <a href="/account" @onclick="CloseMenu">@Ui.T("Tài khoản", "Account")</a>
+            }
+        </nav>
+    }
+</header>
+
+<main class="vcc-main">@Body</main>
+
+@if (Cart.IsOpen)
+{
+    <div class="cart-modal-layer">
+        <button class="cart-modal-backdrop" type="button"
+                aria-label="@Ui.T("Đóng giỏ hàng", "Close cart")"
+                @onclick="CloseCart"></button>
+
+        <aside class="cart-drawer" aria-label="@Ui.T("Giỏ hàng của bạn", "Your shopping cart")">
+            <header class="cart-drawer-header">
+                <div class="cart-heading">
+                    <div class="cart-heading-copy">
+                        <h2>@Ui.T("Giỏ Hàng Của Bạn", "Your Shopping Cart")</h2>
+                        <span>@Cart.Count @Ui.T("sản phẩm", "items")</span>
+                    </div>
+                </div>
+
+                <button class="cart-close" type="button"
+                        aria-label="@Ui.T("Đóng", "Close")"
+                        @onclick="CloseCart">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M6 6L18 18M18 6L6 18" />
+                    </svg>
+                </button>
+            </header>
+
+            @if (Cart.Lines.Count == 0)
+            {
+                <div class="cart-empty">
+                    <span class="cart-empty-icon">🛒</span>
+                    <h3>@Ui.T("Giỏ hàng đang trống", "Your cart is empty")</h3>
+                    <p>@Ui.T("Hãy chọn sản phẩm bạn yêu thích để tiếp tục.", "Add products you like to continue.")</p>
+                    <button class="cart-continue-button" type="button" @onclick="CloseCart">
+                        @Ui.T("Tiếp tục mua sắm", "Continue shopping")
+                    </button>
+                </div>
+            }
+            else
+            {
+                <div class="cart-drawer-body">
+                    <div class="cart-detail-title">
+                        <b>@Ui.T("Chi tiết giỏ hàng", "Cart details")</b>
+                        <button type="button" @onclick="ClearCart">@Ui.T("Xóa tất cả", "Clear all")</button>
+                    </div>
+
+                    <div class="cart-drawer-lines">
+                        @foreach (var line in Cart.Lines.ToList())
+                        {
+                            <article class="cart-drawer-line" @key="@(line.ProductId + "|" + line.OptionLabel)">
+                                <a class="cart-drawer-thumb" href="/products/@line.Slug" @onclick="CloseCart">
+                                    @if (!string.IsNullOrWhiteSpace(line.Image))
+                                    {
+                                        <img src="@line.Image" alt="@(Ui.IsEn? line.TitleEn: line.TitleVi)" />
+                                    }
+                                    else
+                                    {
+                                        <span>❄</span>
+                                    }
+                                </a>
+
+                                <div class="cart-drawer-info">
+                                    <a class="cart-product-name" href="/products/@line.Slug" @onclick="CloseCart">
+                                        @(Ui.IsEn? line.TitleEn: line.TitleVi)
+                                    </a>
+                                    @if (!string.IsNullOrWhiteSpace(line.OptionLabel))
+                                    {
+                                        <small>@line.OptionLabel</small>
+                                    }
+                                    <b>@UiState.Money(line.Price)</b>
+                                </div>
+
+                                <div class="cart-line-actions">
+                                    <div class="cart-qty">
+                                        <button type="button" aria-label="@Ui.T("Giảm số lượng", "Decrease quantity")"
+                                                @onclick="() => Cart.SetQuantityAsync(line, line.Quantity - 1)">
+                                            −
+                                        </button>
+                                        <span>@line.Quantity</span>
+                                        <button type="button" aria-label="@Ui.T("Tăng số lượng", "Increase quantity")"
+                                                @onclick="() => Cart.SetQuantityAsync(line, line.Quantity + 1)">
+                                            +
+                                        </button>
+                                    </div>
+                                    <button class="cart-remove" type="button"
+                                            aria-label="@Ui.T("Xóa sản phẩm này", "Remove this product")"
+                                            @onclick="() => Cart.RemoveAsync(line)">
+                                        ×
+                                    </button>
+                                </div>
+                            </article>
+                        }
+                    </div>
+                </div>
+
+                <footer class="cart-drawer-footer">
+                    <div class="cart-total-row"><span>@Ui.T("Tạm tính:", "Subtotal:")</span><b>@UiState.Money(Cart.Subtotal)</b></div>
+                    <div class="cart-total-row"><span>@Ui.T("Phí vận chuyển:", "Shipping:")</span><b>@UiState.Money(LayoutShipping)</b></div>
+                    <div class="cart-total-row grand"><span>@Ui.T("Tổng thanh toán:", "Total:")</span><b>@UiState.Money(Cart.Subtotal + LayoutShipping)</b></div>
+                    <button class="cart-continue-button" type="button" @onclick="CloseCart">
+                        @Ui.T("Tiếp tục mua sắm", "Continue shopping")
+                    </button>
+                    <button class="cart-checkout-button" type="button" @onclick="GoToCheckout">
+                        <span>@Ui.T($"Tiến Hành Đặt Hàng ({UiState.Money(Cart.Subtotal + LayoutShipping)})", $"Proceed to Checkout ({UiState.Money(Cart.Subtotal + LayoutShipping)})")</span>
+                        <span aria-hidden="true">→</span>
+                    </button>
+                </footer>
+            }
+        </aside>
+    </div>
+}
+
+@if (_checkoutOpen)
+{
+    <CheckoutModal OnClose="CloseCheckout" />
+}
+
+<footer class="vcc-footer">
+    <div class="vcc-footer-strip">
+        <a href="http://mail.google.com/mail/?view=cm&fs=1&to=@Uri.EscapeDataString(Site.Text("emailContact", "hello@vietcoldchain.vn"))" target="_blank" rel="noopener">@Site.Text("emailContact", "hello@vietcoldchain.vn")</a>  <a href="tel:@Site.Text("hotlineCall", "0963543039")">@Site.Text("hotline", "0963.543.039")</a>
+        <a href="http://maps.google.com/?q=@Uri.EscapeDataString(Site.Text("googleMapQuery", "Tây Ninh, Việt Nam"))" target="_blank" rel="noopener">@Ui.T("Chỉ đường", "Get directions")</a>
+    </div>
+    <div class="vcc-footer-grid">
+        <div>
+            <a class="vcc-footer-logo-link" href="/" aria-label="Vietcold Chain">
+                <img class="vcc-footer-logo" src="/assets/images/branding/logo_vcc_footer.webp" alt="Vietcold Chain" />
+            </a>
+            <p>@Site.Localized("footerAbout", Ui.Lang)</p>
+            <div class="vcc-cert-badges"><span>FDA</span><span>HACCP</span><span>ISO 22000</span><span>HALAL</span></div>
+        </div>
+        <div><h4>@Ui.T("Công ty", "Company")</h4><a href="/about">@Ui.T("Giới thiệu", "About")</a><a href="/infrastructure">@Ui.T("Hạ tầng", "Infrastructure")</a><a href="/contact">@Ui.T("Liên hệ", "Contact")</a></div>
+        <div>
+            <h4>@Ui.T("Sản phẩm", "Products")</h4>
+            @if (ShowCat("freeze_dried"))
+            {
+                <a href="/products?category=freeze_dried">@Ui.T("Sấy thăng hoa", "Freeze-dried")</a>
+            }
+            @if (ShowCat("frozen"))
+            {
+                <a href="/products?category=frozen">@Ui.T("Cấp đông IQF", "IQF Frozen")</a>
+            }
+            <a href="/rfq">RFQ B2B</a>
+        </div>
+        <div><h4>@Ui.T("Liên hệ", "Contact")</h4><p>@Site.Localized("companyAddress", Ui.Lang)</p><p>@Ui.T("Giờ làm việc", "Working hours"): @Site.Localized("workingHours", Ui.Lang)</p></div>
+    </div>
+    <div class="vcc-copyright">© @DateTime.UtcNow.Year Vietcold Chain (VCC). @Ui.T("Đã đăng ký bản quyền", "All rights reserved").</div>
+</footer>
+
+@* Nút liên hệ nổi: ẩn khi mở giỏ hàng hoặc đặt hàng để không che nút bên dưới *@
+@if (!Cart.IsOpen && !_checkoutOpen)
+{
+    <ContactButtons />
+}
+
+<style>
+    /* ===== Giỏ hàng: mỗi sản phẩm nằm trên MỘT dòng ===== */
+    .cart-drawer .cart-drawer-line {
+        display: flex;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .cart-drawer .cart-drawer-thumb {
+        flex: none;
+    }
+
+    .cart-drawer .cart-drawer-info {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .cart-drawer .cart-line-actions {
+        display: flex;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        flex: none;
+        margin: 0;
+    }
+
+    .cart-drawer .cart-qty {
+        flex: none;
+    }
+
+    .cart-drawer .cart-remove {
+        flex: none;
+        margin: 0;
+    }
+
+    @@media (max-width: 380px) {
+        .cart-drawer .cart-drawer-line {
+            gap: 8px;
+        }
+
+        .cart-drawer .cart-line-actions {
+            gap: 6px;
+        }
+    }
+
+    /* Bỏ khung định dạng cho khối chứng chỉ */
+    .vcc-footer .vcc-cert-badges,
+    .vcc-footer .vcc-cert-badges span {
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        border-radius: 0 !important;
+        width: auto !important;
+        height: auto !important;
+        min-height: 0 !important;
+    }
+
+    /* ===== Footer thu gọn ===== */
+    .vcc-footer {
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        margin-top: 0 !important;
+        padding: 0 !important;
+    }
+
+        .vcc-footer .vcc-footer-strip {
+            min-height: 36px !important;
+            height: auto !important;
+            padding: 6px 16px !important;
+            gap: 12px !important;
+            font-size: 13px !important;
+            line-height: 1.35 !important;
+        }
+
+            .vcc-footer .vcc-footer-strip a {
+                padding: 4px 10px !important;
+                font-size: 13px !important;
+                font-weight: 600 !important;
+                line-height: 1.35 !important;
+            }
+
+        .vcc-footer .vcc-footer-grid {
+            display: grid !important;
+            grid-template-columns: minmax(220px, 1.35fr) repeat(2, minmax(100px, 0.8fr)) minmax(190px, 1.2fr) !important;
+            padding: 12px 16px 10px !important;
+            gap: 10px 18px !important;
+            margin: 0 !important;
+            align-items: start;
+        }
+
+            .vcc-footer .vcc-footer-grid > div {
+                margin: 0 !important;
+                padding: 0 !important;
+                min-width: 0;
+            }
+
+        .vcc-footer .vcc-footer-logo-link {
+            display: inline-flex !important;
+            align-items: center;
+            margin: 0 0 6px !important;
+            padding: 0 !important;
+            max-width: 100%;
+        }
+
+        .vcc-footer .vcc-footer-logo {
+            display: block !important;
+            width: auto !important;
+            height: 30px !important;
+            max-height: 30px !important;
+            max-width: 180px !important;
+            object-fit: contain !important;
+            image-rendering: -webkit-optimize-contrast;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+
+        .vcc-footer .vcc-footer-grid p,
+        .vcc-footer .vcc-footer-grid a:not(.vcc-footer-logo-link) {
+            display: block;
+            font-size: 11.5px !important;
+            line-height: 1.38 !important;
+            margin: 0 0 3px !important;
+            padding: 0 !important;
+            white-space: normal !important;
+            word-break: break-word;
+        }
+
+        .vcc-footer .vcc-footer-grid h4 {
+            font-size: 11.5px !important;
+            line-height: 1.3 !important;
+            margin: 0 0 5px !important;
+            padding: 0 !important;
+        }
+
+        .vcc-footer .vcc-cert-badges {
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
+            gap: 8px !important;
+            margin-top: 6px !important;
+            font-size: 10.5px !important;
+            line-height: 1.2 !important;
+        }
+
+        .vcc-footer .vcc-copyright {
+            padding: 6px 16px !important;
+            font-size: 11px !important;
+            line-height: 1.3 !important;
+            margin: 0 !important;
+        }
+
+    @@media (max-width: 900px) {
+        .vcc-footer .vcc-footer-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            padding: 10px 14px 8px !important;
+            gap: 10px 16px !important;
+        }
+    }
+
+    @@media (max-width: 576px) {
+        .vcc-footer .vcc-footer-strip {
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 6px 12px;
+            padding: 6px 10px !important;
+            font-size: 12px !important;
+        }
+
+            .vcc-footer .vcc-footer-strip a {
+                padding: 3px 8px !important;
+                font-size: 12px !important;
+            }
+
+        .vcc-footer .vcc-footer-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            padding: 10px 10px 8px !important;
+            gap: 10px 12px !important;
+        }
+
+            .vcc-footer .vcc-footer-grid > div:first-child,
+            .vcc-footer .vcc-footer-grid > div:last-child {
+                grid-column: 1 / -1;
+            }
+
+        .vcc-footer .vcc-footer-logo {
+            height: 26px !important;
+            max-height: 26px !important;
+            max-width: 150px !important;
+        }
+
+        .vcc-footer .vcc-footer-grid p,
+        .vcc-footer .vcc-footer-grid a:not(.vcc-footer-logo-link) {
+            font-size: 11px !important;
+            line-height: 1.32 !important;
+            margin-bottom: 2px !important;
+        }
+
+        .vcc-footer .vcc-copyright {
+            padding: 5px 10px !important;
+            font-size: 10.5px !important;
+        }
+    }
+</style>
+
+@code {
+    private bool _menuOpen;
+    private bool _checkoutOpen;
+
+    // Mã các nhóm còn sản phẩm đang hiển thị (null = chưa tải được)
+    private HashSet<string>? _activeCats;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Session.Changed += Refresh; Ui.Changed += Refresh; Cart.Changed += Refresh; Site.Changed += Refresh;
+        SyncBus.CatalogChanged += OnCatalogChanged;
+        await Site.EnsureAsync();
+        await LoadCatsAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender) { if (firstRender) { await Session.InitAsync(); await Cart.InitAsync(); } }
+    private void Refresh() => InvokeAsync(StateHasChanged);
+    private void ToggleMenu() => _menuOpen = !_menuOpen;
+    private void CloseMenu() => _menuOpen = false;
+    private void OpenCart(MouseEventArgs args) => Cart.Open();
+    private void CloseCart() => Cart.Close();
+
+    private bool ShowCat(string code) => _activeCats is null || _activeCats.Contains(code);
+
+    private async Task LoadCatsAsync()
+    {
+        try
+        {
+            var cats = new HashSet<string>();
+            var q = new ProductQuery { PageSize = 100 };
+            q.Page = 1;
+
+            while (true)
+            {
+                var r = await Api.ListAsync(q);
+                if (!r.Ok || r.Data is not { } d) return;
+                foreach (var p in d.Items ?? new())
+                    if (p.IsActive) cats.Add(p.Category);
+                if (q.Page >= d.TotalPages) break;
+                q.Page++;
+            }
+
+            _activeCats = cats;
+        }
+        catch
+        {
+            // Lỗi thì giữ dữ liệu cũ
+        }
+    }
+
+    private void OnCatalogChanged() => _ = InvokeAsync(async () =>
+    {
+        await LoadCatsAsync();
+        StateHasChanged();
+    });
+
+    private double LayoutFee => Site.Number("shippingFee", 25000);
+    private double LayoutFreeThreshold => Site.Number("freeShippingThreshold", 200000);
+    private double LayoutShipping => LayoutFreeThreshold > 0 && Cart.Subtotal >= LayoutFreeThreshold ? 0 : LayoutFee;
+
+    private async Task ClearCart()
+    {
+        var confirmed = await JS.InvokeAsync<bool>("confirm", Ui.T(
+            "Bạn có chắc muốn xóa tất cả sản phẩm trong giỏ hàng?",
+            "Are you sure you want to remove all products from the cart?"));
+
+        if (confirmed)
+            await Cart.ClearAsync();
+    }
+
+    private void GoToCheckout()
+    {
+        Cart.Close();
+        _checkoutOpen = true;
+    }
+
+    private void CloseCheckout() => _checkoutOpen = false;
+
+    public void Dispose()
+    {
+        Session.Changed -= Refresh;
+        Ui.Changed -= Refresh;
+        Cart.Changed -= Refresh;
+        Site.Changed -= Refresh;
+        SyncBus.CatalogChanged -= OnCatalogChanged;
+    }
+}

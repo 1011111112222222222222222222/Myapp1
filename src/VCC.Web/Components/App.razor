@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Vietcold Chain (VCC) - Nông sản sấy thăng hoa và chuỗi kho lạnh công nghiệp tại Việt Nam." />
+    <meta property="og:site_name" content="Vietcold Chain (VCC)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/assets/images/hero/hero_home_desktop.webp" />
+    <base href="/" />
+    <link rel="icon" href="favicon.ico" />
+    <link rel="stylesheet" href="css/app.css?v=20261211-02" />
+    <link rel="stylesheet" href="css/vcc.css?v=20261211-02" />
+    <link rel="stylesheet" href="css/admin.css?v=20261211-02" />
+    <link rel="stylesheet" href="css/admin-settings.css?v=20261211-02" />
+    <HeadOutlet @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+</head>
+<body>
+    <Routes @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+    <script src="_framework/blazor.web.js"></script>
+    <script src="js/vcc-product-motion.js?v=20261211-02"></script>
+    <script>
+        window.vccOpenCart = function () {
+            let host = document.getElementById('vcc-cart-overlay');
+            if (!host) {
+                host = document.createElement('div');
+                host.id = 'vcc-cart-overlay';
+                host.style.cssText = 'position:fixed;inset:0;z-index:2000;width:100vw;height:100vh;background:transparent;overflow:hidden;';
+
+                const frame = document.createElement('iframe');
+                frame.title = 'Giỏ hàng';
+                frame.src = '/cart?vccModal=1';
+                frame.style.cssText = 'width:100%;height:100%;border:0;display:block;background:transparent;';
+
+                host.appendChild(frame);
+                document.body.appendChild(host);
+                host.dataset.previousOverflow = document.body.style.overflow;
+                document.body.style.overflow = 'hidden';
+            } else {
+                host.style.display = 'block';
+                const frame = host.querySelector('iframe');
+                if (frame) frame.src = frame.src;
+            }
+        };
+
+        window.addEventListener('message', function (event) {
+            if (event.data && event.data.type === 'vcc-close-cart') {
+                const host = document.getElementById('vcc-cart-overlay');
+                if (host) {
+                    document.body.style.overflow = host.dataset.previousOverflow || '';
+                    host.remove();
+                }
+            }
+        });
+
+        window.vccCloseCart = function () {
+            if (window.top !== window.self) {
+                window.parent.postMessage({ type: 'vcc-close-cart' }, window.location.origin);
+                return;
+            }
+
+            try {
+                if (document.referrer) {
+                    const ref = new URL(document.referrer, window.location.href);
+                    if (ref.origin === window.location.origin
+                        && ref.pathname !== '/cart'
+                        && window.history.length > 1) {
+                        window.history.back();
+                        return;
+                    }
+                }
+            } catch (_) { }
+
+            if (window.location.pathname === '/cart') {
+                window.history.replaceState(null, '', '/');
+                window.location.href = '/';
+            }
+        };
+    </script>
+</body>
+</html>

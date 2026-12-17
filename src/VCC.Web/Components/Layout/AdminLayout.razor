@@ -1,0 +1,655 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@using System.ComponentModel.DataAnnotations
+@using System.Reflection
+@inject IdentityApi Api
+@inject AuthSession Session
+@inject NavigationManager Nav
+@inject UiState Ui
+@inject SiteContentState Site
+@inject IJSRuntime JS
+
+@if (!Session.Initialized)
+{
+    <div class="vcc-login-page">
+        <div class="vcc-login-loading">@Ui.T("Đang tải...", "Loading...")</div>
+    </div>
+}
+else if (!Session.IsStaff)
+{
+    <div class="vcc-login-page">
+        <section class="vcc-login-card" aria-labelledby="vcc-login-title">
+            <div class="vcc-login-shield" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                    <path d="M12 3l7 3v6c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6l7-3z" />
+                    <path d="M9 12l2 2 4-4" />
+                </svg>
+            </div>
+
+            <div class="vcc-login-badge">
+                @Ui.T("SUPER SUPER ADMIN", "SUPER SUPER ADMIN")
+            </div>
+
+            <h1 id="vcc-login-title" class="vcc-login-title">
+                @Ui.T("Cổng Quản Trị Toàn Quyền", "Full Admin Portal")
+            </h1>
+
+            <p class="vcc-login-subtitle">
+                @Ui.T("Quản lý toàn bộ nội dung website & danh mục sản phẩm Vietcold Chain.", "Manage all website content & product catalog of Vietcold Chain.")
+            </p>
+
+            @if (!string.IsNullOrWhiteSpace(_loginError))
+            {
+                <div id="vcc-login-error-box" class="vcc-login-error" role="alert">@_loginError</div>
+            }
+
+        <div class="vcc-login-form">
+            <div class="vcc-login-field">
+                <label for="vcc-admin-email">
+                    @Ui.T("Tài khoản Email Quản trị", "Admin Email Account") <span>*</span>
+                </label>
+                <input id="vcc-admin-email"
+                       type="email"
+                       @bind="_loginModel.Email"
+                       @bind:event="oninput"
+                       @onkeydown="HandleKeyDownAsync"
+                       class="vcc-login-input"
+                       placeholder="admin@vietcoldchain.vn"
+                       autocomplete="username" />
+            </div>
+
+            <div class="vcc-login-field">
+                <div class="vcc-password-label-row">
+                    <label for="vcc-admin-password">
+                        @Ui.T("Mật khẩu Quản trị viên", "Admin Password") <span>*</span>
+                    </label>
+                    <button type="button"
+                            class="vcc-password-text-btn"
+                            @onclick="TogglePasswordAsync">
+                        @(_showPassword
+                                                ? Ui.T("", "Hide password")
+                                                : Ui.T("", "Show password"))
+                    </button>
+                </div>
+
+                    <div class="vcc-password-wrap">
+                        <input id="vcc-admin-password"
+                               type="@(_showPassword ? "text" : "password")"
+                               @bind="_loginModel.Password"
+                               @bind:event="oninput"
+                               @onkeydown="HandleKeyDownAsync"
+                               class="vcc-login-input vcc-password-input"
+                               placeholder="••••••••••••"
+                               autocomplete="current-password" />
+
+                        <button type="button"
+                                class="vcc-password-toggle"
+                                @onclick="TogglePasswordAsync"
+                                aria-label="@(_showPassword? Ui.T("Ẩn mật khẩu", "Hide password") : Ui.T("Hiện mật khẩu", "Show password"))"
+                                title="@(_showPassword? Ui.T("Ẩn mật khẩu", "Hide password") : Ui.T("Hiện mật khẩu", "Show password"))">
+                        @if (_showPassword)
+                            {
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                                    <line x1="1" y1="1" x2="23" y2="23" />
+                                </svg>
+                            }
+                            else
+                            {
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                    <circle cx="12" cy="12" r="3" />
+                                </svg>
+                            }
+                    </button>
+                </div>
+            </div>
+
+            <button id="vcc-admin-submit-btn"
+                    type="button"
+                    class="vcc-login-submit"
+                    disabled="@_loggingIn"
+                    @onclick="HandleStaffLogin">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="5" y="11" width="14" height="10" rx="2" />
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                </svg>
+                <span>
+                    @(_loggingIn
+                                        ? Ui.T("Đang đăng nhập...", "Signing in...")
+                                        : Ui.T("Đăng Nhập Cổng Super Admin", "Sign In to Super Admin Portal"))
+                </span>
+            </button>
+        </div>
+    </section>
+
+        <aside class="vcc-admin-floating-social" aria-label="Quick contact channels">
+            <a href="@Site.Text("facebookUrl", "http://www.facebook.com/vietcoldchain.vn")" target="_blank" rel="noopener noreferrer" class="vcc-float-btn vcc-float-fb" title="Facebook">f</a>
+            <a href="@Site.Text("tiktokUrl", "http://www.tiktok.com/@vietcoldchain")" target="_blank" rel="noopener noreferrer" class="vcc-float-btn vcc-float-tt" title="TikTok">♪</a>
+            <a href="http://wa.me/@Site.Text("whatsapp", "84963543039")" target="_blank" rel="noopener noreferrer" class="vcc-float-btn vcc-float-wa" title="WhatsApp">✆</a>
+            <a href="#wechat" class="vcc-float-btn vcc-float-wc" title="WeChat">◉</a>
+            <a href="tel:@Site.Text("hotlineCall", "0963543039")" class="vcc-float-btn vcc-float-call" title="Hotline">☎</a>
+        </aside>
+    </div>
+}
+else
+{
+    <div class="vcc-admin-shell">
+        <header class="vcc-admin-public-header">
+            <div class="vcc-admin-public-inner">
+                <a class="vcc-admin-logo" href="/" aria-label="Vietcold Chain">
+                    <img src="/assets/images/branding/logo_vcc_header.webp" alt="Vietcold Chain" />
+                </a>
+
+                <nav class="vcc-admin-public-nav" aria-label="Public navigation">
+                    <NavLink href="/" Match="NavLinkMatch.All">@Ui.T("Trang chủ", "Home")</NavLink>
+                    <NavLink href="/products">@Ui.T("Sản phẩm", "Products")</NavLink>
+                    <NavLink href="/about">@Ui.T("Về chúng tôi", "About us")</NavLink>
+                    <NavLink href="/contact">@Ui.T("Liên hệ", "Contact")</NavLink>
+                </nav>
+
+                <div class="vcc-admin-public-actions">
+                    <a class="vcc-admin-hotline" href="tel:@Site.Text("hotlineCall", "0963543039")">
+                        <span aria-hidden="true">☎</span>
+                        <strong>@Site.Text("hotline", "0963.543.039")</strong>
+                    </a>
+                    <a class="vcc-admin-cart" href="/cart">▣ @Ui.T("Giỏ hàng", "Cart")</a>
+                    <button class="vcc-admin-language" type="button" @onclick="Ui.Toggle">
+                        <span aria-hidden="true">◎</span>
+                        <b>@(Ui.IsEn ? "EN" : "VI")</b>
+                        <i>/</i>
+                        <span>@(Ui.IsEn ? "VI" : "EN")</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <section class="vcc-admin-control-bar">
+            <div class="vcc-admin-control-inner">
+                <div class="vcc-admin-user">
+                    <span class="vcc-admin-avatar">V</span>
+                    <div>
+                        <div class="vcc-admin-user-title">
+                            <b>VCC Control Center</b>
+                            <em>@Ui.T("SUPER SUPER ADMIN", "SUPER SUPER ADMIN")</em>
+                        </div>
+                        <small>@Ui.T("Hệ thống chỉnh sửa toàn bộ nội dung & sản phẩm trực tiếp", "Manage all website content and products directly")</small>
+                    </div>
+                </div>
+
+                <div class="vcc-admin-control-actions">
+                    <a href="/" target="_blank" rel="noopener noreferrer" class="vcc-admin-view-site">
+                        ↗ @Ui.T("Xem Website", "View Website")
+                    </a>
+                    <button type="button" class="vcc-admin-logout" @onclick="SignOut">
+                        ↪ @Ui.T("Đăng xuất", "Sign out")
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <nav class="vcc-admin-tabs" aria-label="Admin navigation">
+            <div class="vcc-admin-tabs-inner">
+                <NavLink href="/admin/settings" class="vcc-admin-tab-link">
+                    ◎ @Ui.T("Nội Dung Website (CMS)", "Website Content (CMS)")
+                </NavLink>
+                @if (Session.IsAdminOrManager)
+                {
+                    <NavLink href="/admin/products" class="vcc-admin-tab-link">
+                        ▦ @Ui.T("Quản Lý Sản Phẩm (20)", "Product Management (20)")
+                    </NavLink>
+                }
+                <NavLink href="/admin/orders" class="vcc-admin-tab-link">
+                    ▧ @Ui.T("Yêu Cầu Báo Giá (23)", "Quotation Requests (23)")
+                </NavLink>
+                @if (Session.IsAdmin)
+                {
+                    <NavLink href="/admin/accounts" class="vcc-admin-tab-link">
+                        ♙ @Ui.T("Tài Khoản Nhân Viên", "Staff Accounts")
+                    </NavLink>
+                    <NavLink href="/admin/revenue">📊 Báo Cáo Doanh Thu</NavLink>
+                }
+            </div>
+        </nav>
+
+        <main class="vcc-admin-content">
+            @Body
+        </main>
+
+        <aside class="vcc-admin-floating-social" aria-label="Quick contact channels">
+            <a href="@Site.Text("facebookUrl", "http://www.facebook.com/vietcoldchain.vn")" target="_blank" rel="noopener noreferrer" class="vcc-float-btn vcc-float-fb" title="Facebook">f</a>
+            <a href="@Site.Text("tiktokUrl", "http://www.tiktok.com/@vietcoldchain")" target="_blank" rel="noopener noreferrer" class="vcc-float-btn vcc-float-tt" title="TikTok">♪</a>
+            <a href="http://wa.me/@Site.Text("whatsapp", "84963543039")" target="_blank" rel="noopener noreferrer" class="vcc-float-btn vcc-float-wa" title="WhatsApp">✆</a>
+            <a href="#wechat" class="vcc-float-btn vcc-float-wc" title="WeChat">◉</a>
+            <a href="tel:@Site.Text("hotlineCall", "0963543039")" class="vcc-float-btn vcc-float-call" title="Hotline">☎</a>
+        </aside>
+
+        <footer class="vcc-admin-site-footer">
+            <div class="vcc-admin-footer-strip">
+                <div class="vcc-footer-col vcc-footer-email">
+                    <a href="http://mail.google.com/mail/?view=cm&fs=1&to=@Uri.EscapeDataString(Site.Text("emailGeneral", "hello@vietcoldchain.vn"))"
+                       target="_blank" rel="noopener"
+                       style="display:block;color:inherit;text-decoration:none;">
+                        <span>✉ @Site.Text("emailGeneral", "hello@vietcoldchain.vn")</span>
+                    </a>
+                </div>
+                <div class="vcc-footer-col vcc-footer-phone">
+                    <span>☎ @Site.Text("hotline", "0963.543.039")</span>
+                </div>
+                <div class="vcc-footer-col vcc-footer-addr">
+                    <span>⌖ @Site.Text("footerAddressVi", "Cụm CN Hải Sơn Đức Hòa Đông, Xã Mỹ Hạnh, Tây Ninh")</span>
+                </div>
+            </div>
+
+            <div class="vcc-admin-map-bar">
+                <div class="vcc-admin-map-left">
+                    <a href="http://www.google.com/maps/search/?api=1&query=@Uri.EscapeDataString(Site.Text("mapsKeyword", "Lô K1-K2-K3 Đường số 10 Cụm Công nghiệp Hải Sơn Đức Hòa Đông, Xã Mỹ Hạnh, Tỉnh Tây Ninh"))" target="_blank" rel="noopener noreferrer">
+                        Open in Maps ↗
+                    </a>
+                    <span>@Site.Text("addressVi", "Lô K1-K2-K3 Đường số 10 Cụm CN Hải Sơn Đức Hòa Đông, Xã Mỹ Hạnh, Tỉnh Tây Ninh")</span>
+                </div>
+                <a class="vcc-admin-map-btn" href="http://www.google.com/maps/search/?api=1&query=@Uri.EscapeDataString(Site.Text("mapsKeyword", "Lô K1-K2-K3 Đường số 10 Cụm Công nghiệp Hải Sơn Đức Hòa Đông, Xã Mỹ Hạnh, Tỉnh Tây Ninh"))" target="_blank" rel="noopener noreferrer">
+                    ⌖ @Ui.T("Chỉ đường Google Map", "Google Map Directions")
+                </a>
+            </div>
+        </footer>
+    </div>
+}
+
+<style>
+    .vcc-login-page {
+        position: relative;
+        min-height: 100vh;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px 16px;
+        box-sizing: border-box;
+        background: #040711;
+        color: #f8fafc;
+        font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+    }
+
+    .vcc-login-loading {
+        color: #94a3b8;
+        font-size: 13px;
+    }
+
+    .vcc-login-card {
+        width: 100%;
+        max-width: 390px;
+        padding: 26px 24px;
+        box-sizing: border-box;
+        background: #0b1120;
+        border: 1px solid #1e293b;
+        border-radius: 14px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, .6);
+        text-align: center;
+    }
+
+    .vcc-login-shield {
+        width: 44px;
+        height: 44px;
+        margin: 0 auto 12px;
+        border-radius: 11px;
+        background: rgba(234, 88, 12, .14);
+        border: 1px solid rgba(234, 88, 12, .35);
+        color: #fb923c;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+        .vcc-login-shield svg {
+            width: 21px;
+            height: 21px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.9;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+    .vcc-login-badge {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 6px;
+        background: rgba(180, 67, 7, .28);
+        color: #fb923c;
+        font-size: 9.5px;
+        font-weight: 800;
+        letter-spacing: .05em;
+        margin-bottom: 8px;
+    }
+
+    .vcc-login-title {
+        margin: 0;
+        font-size: 19px;
+        font-weight: 800;
+        line-height: 1.3;
+        color: #ffffff;
+    }
+
+    .vcc-login-subtitle {
+        margin: 6px 0 20px;
+        font-size: 11.5px;
+        line-height: 1.5;
+        color: #94a3b8;
+    }
+
+    .vcc-login-form {
+        text-align: left;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+    }
+
+    .vcc-login-field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .vcc-password-label-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .vcc-login-field label {
+        font-size: 11px;
+        font-weight: 700;
+        color: #e2e8f0;
+    }
+
+        .vcc-login-field label span {
+            color: #ea580c;
+        }
+
+    .vcc-password-text-btn {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: #fb923c;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+        .vcc-password-text-btn:hover {
+            color: #fdba74;
+            text-decoration: underline;
+        }
+
+    .vcc-password-wrap {
+        position: relative;
+        display: block;
+        width: 100%;
+    }
+
+    .vcc-login-input {
+        width: 100%;
+        height: 38px;
+        padding: 0 12px;
+        box-sizing: border-box;
+        border-radius: 7px;
+        border: 1px solid #334155;
+        background: #111827;
+        color: #f8fafc;
+        font-size: 12.5px;
+        outline: none;
+        transition: border-color .15s ease, box-shadow .15s ease;
+    }
+
+    .vcc-password-input {
+        padding-right: 40px;
+    }
+
+    .vcc-login-input:focus {
+        border-color: #ea580c;
+        box-shadow: 0 0 0 2px rgba(234, 88, 12, .25);
+    }
+
+    .vcc-password-toggle {
+        position: absolute;
+        top: 50%;
+        right: 6px;
+        transform: translateY(-50%);
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: #cbd5e1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        z-index: 2;
+        transition: color .15s ease, background .15s ease;
+    }
+
+        .vcc-password-toggle:hover {
+            color: #ffffff;
+            background: rgba(148, 163, 184, .15);
+        }
+
+        .vcc-password-toggle svg {
+            width: 16px;
+            height: 16px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.9;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+    .vcc-login-submit {
+        margin-top: 4px;
+        width: 100%;
+        height: 40px;
+        border: 0;
+        border-radius: 7px;
+        background: #ea580c;
+        color: #ffffff;
+        font-size: 12.5px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        cursor: pointer;
+        transition: background .15s ease;
+    }
+
+        .vcc-login-submit:hover:not(:disabled) {
+            background: #c2410c;
+        }
+
+        .vcc-login-submit:disabled {
+            opacity: .65;
+            cursor: not-allowed;
+        }
+
+        .vcc-login-submit svg {
+            width: 14px;
+            height: 14px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+    .vcc-login-error {
+        margin-bottom: 12px;
+        padding: 8px 10px;
+        border-radius: 7px;
+        background: rgba(239, 68, 68, .15);
+        border: 1px solid rgba(239, 68, 68, .35);
+        color: #fca5a5;
+        font-size: 11.5px;
+        text-align: left;
+    }
+</style>
+
+@code {
+    private readonly StaffLoginModel _loginModel = new();
+    private bool _loggingIn;
+    private bool _showPassword;
+    private string? _loginError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Session.Changed += Refresh;
+        Ui.Changed += Refresh;
+        Site.Changed += Refresh;
+        await Site.EnsureAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Session.InitAsync();
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !_loggingIn)
+        {
+            await SyncInputsFromDomAsync();
+            await HandleStaffLogin();
+        }
+    }
+
+    private async Task SyncInputsFromDomAsync()
+    {
+        try
+        {
+            var values = await JS.InvokeAsync<string?[]>("eval",
+                "(() => { const e = document.getElementById('vcc-admin-email'); const p = document.getElementById('vcc-admin-password'); return [e ? e.value : null, p ? p.value : null]; })()");
+            if (values is { Length: 2 })
+            {
+                if (values[0] is not null) _loginModel.Email = values[0]!;
+                if (values[1] is not null) _loginModel.Password = values[1]!;
+            }
+        }
+        catch
+        {
+            // Bỏ qua nếu JS interop chưa sẵn sàng
+        }
+    }
+
+    private async Task TogglePasswordAsync()
+    {
+        _showPassword = !_showPassword;
+        var nextType = _showPassword ? "text" : "password";
+        try
+        {
+            await JS.InvokeVoidAsync("eval",
+                $"(() => {{ const el = document.getElementById('vcc-admin-password'); if (el) el.setAttribute('type', '{nextType}'); }})()");
+        }
+        catch
+        {
+            // Bỏ qua nếu JS interop chưa sẵn sàng
+        }
+    }
+
+    private async Task HandleStaffLogin()
+    {
+        if (_loggingIn) return;
+        _loggingIn = true;
+        _loginError = null;
+        StateHasChanged();
+
+        try
+        {
+            await SyncInputsFromDomAsync();
+
+            var email = (_loginModel.Email ?? string.Empty).Trim();
+            var password = _loginModel.Password ?? string.Empty;
+
+            if (string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
+            {
+                _loginError = Ui.T("Vui lòng nhập email hợp lệ.", "Please enter a valid email.");
+                return;
+            }
+            if (string.IsNullOrEmpty(password))
+            {
+                _loginError = Ui.T("Vui lòng nhập mật khẩu.", "Please enter your password.");
+                return;
+            }
+
+            var req = new LoginRequest { Email = email, Password = password };
+            var res = await Api.AdminLoginAsync(req);
+
+            if (res.Ok && res.Data is { } auth)
+            {
+                await TrySignInSessionAsync(auth);
+                await Session.InitAsync();
+                StateHasChanged();
+
+                if (!Session.IsStaff)
+                {
+                    _loginError = Ui.T("Tài khoản không có quyền quản trị.", "Account does not have staff permission.");
+                }
+            }
+            else
+            {
+                _loginError = res.Error ?? Ui.T("Đăng nhập thất bại. Vui lòng kiểm tra lại email và mật khẩu.", "Sign-in failed. Please check your email and password.");
+            }
+        }
+        catch (Exception ex)
+        {
+            _loginError = Ui.T("Không thể kết nối máy chủ: ", "Cannot connect to server: ") + ex.Message;
+        }
+        finally
+        {
+            _loggingIn = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task TrySignInSessionAsync(object auth)
+    {
+        var method = Session.GetType().GetMethod("SignInAsync", BindingFlags.Instance | BindingFlags.Public);
+        if (method is not null && method.GetParameters().Length == 1)
+        {
+            var invoked = method.Invoke(Session, new[] { auth });
+            if (invoked is Task task)
+            {
+                await task;
+            }
+        }
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    private async Task SignOut()
+    {
+        await Session.SignOutAsync();
+        Nav.NavigateTo("/admin/login");
+    }
+
+    public void Dispose()
+    {
+        Session.Changed -= Refresh;
+        Ui.Changed -= Refresh;
+        Site.Changed -= Refresh;
+    }
+
+    private sealed class StaffLoginModel
+    {
+        [Required(ErrorMessage = "Email là bắt buộc.")]
+        public string Email { get; set; } = "";
+
+        [Required(ErrorMessage = "Mật khẩu là bắt buộc.")]
+        public string Password { get; set; } = "";
+    }
+}
