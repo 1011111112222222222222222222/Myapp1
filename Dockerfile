@@ -1,8 +1,6 @@
- Đổi phiên bản cho khớp TargetFramework (net8.0 -> 8.0, net10.0 -> 10.0)
 ARG DOTNET_VERSION=8.0
 
 FROM mcr.microsoft.com/dotnet/sdk:${DOTNET_VERSION} AS build
-# Đường dẫn tới file .csproj của API
 ARG PROJECT=src/VCC.Api/VCC.Api.csproj
 WORKDIR /source
 COPY . .
